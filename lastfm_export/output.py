@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import posixpath
 import shutil
@@ -100,7 +101,10 @@ class LocalLandingWriter:
             import polars as pl
 
             frame.with_columns(
-                pl.col("featured_artists").cast(pl.String)
+                pl.col("featured_artists").map_elements(
+                    lambda artists: json.dumps(artists.to_list(), ensure_ascii=False),
+                    return_dtype=pl.String,
+                )
             ).write_csv(path)
         elif format == "parquet":
             frame.write_parquet(path)

@@ -98,6 +98,39 @@ class FilesystemDouble:
 
 
 class OutputTests(unittest.TestCase):
+    def test_csv_preserves_featured_artists_as_json_arrays(self) -> None:
+        window = RecentTracksWindow(1_700_000_000, 1_712_000_000)
+        credits = [None, [], ["Guest"], ["Comma, Name", 'A "Guest"', "東京"]]
+        records = [
+            landing_row(track=f"Track {index}").as_dict()
+            | {"featured_artists": artists}
+            for index, artists in enumerate(credits)
+        ]
+
+        for writer_type in (LocalLandingWriter, FsspecLandingWriter):
+            with (
+                self.subTest(writer=writer_type),
+                tempfile.TemporaryDirectory() as directory,
+            ):
+                destination = (
+                    Path(directory).as_uri()
+                    if writer_type is FsspecLandingWriter
+                    else directory
+                )
+                writer_type(destination, "csv").write("alice", window, records)
+                (path,) = Path(directory).rglob("*.csv")
+                with path.open(newline="", encoding="utf-8") as stream:
+                    reader = csv.DictReader(stream)
+                    self.assertEqual(reader.fieldnames, list(NORMALIZED_COLUMNS))
+                    rows = list(reader)
+
+                self.assertEqual(len(rows), len(credits))
+                self.assertEqual(rows[0]["featured_artists"], "")
+                self.assertEqual(
+                    [json.loads(row["featured_artists"]) for row in rows[1:]],
+                    credits[1:],
+                )
+
     def test_polars_frame_accepts_featured_artist_after_schema_inference_sample(
         self,
     ) -> None:

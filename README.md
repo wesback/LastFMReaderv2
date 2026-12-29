@@ -5,6 +5,10 @@ Last.fm scrobble history and exports it to local or cloud-backed destinations
 for downstream processing. It supports incremental and full-resync workflows,
 checkpointing, and configurable output formats.
 
+In CSV exports, a blank `featured_artists` cell means the value is null.
+Read non-blank cells with a JSON parser after parsing the CSV. An empty list
+is `[]`, and names containing commas or quotes remain single entries.
+
 ## Setup
 
 The project requires Python 3.11 or newer. From the repository root, create a
