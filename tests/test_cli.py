@@ -1,3 +1,4 @@
+import csv
 import io
 import json
 import tempfile
@@ -1064,6 +1065,57 @@ timezone = "UTC"
         self.assertEqual(record["outcome"], "failed")
         self.assertEqual(record["rows_extracted"], 2)
         self.assertEqual(record["pages_fetched"], 1)
+
+    def test_csv_export_lands_featured_artists_and_commits_watermark(self) -> None:
+        track = {
+            "artist": {"#text": "Artist"},
+            "album": {"#text": "Album"},
+            "name": "Fixture Track feat. Guest",
+            "url": "https://last.fm/track",
+            "date": {"uts": "100", "#text": "date"},
+        }
+        page = {"track": [track], "@attr": {"totalPages": "1"}}
+        client = LastFMClient(
+            "fixture-api-key",
+            transport=httpx.MockTransport(
+                lambda _: httpx.Response(200, json={"recenttracks": page})
+            ),
+        )
+        self.addCleanup(client.close)
+
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "landing"
+            path = self.write_config(
+                self.valid_config()
+                .replace('format = "parquet"', 'format = "csv"')
+                .replace("file:///exports", destination.as_uri())
+            )
+            state_dir = Path(directory) / "state"
+            output = io.StringIO()
+            result = main(
+                [
+                    "--config",
+                    str(path),
+                    "--user",
+                    "alice",
+                    "--full-resync",
+                    "--state-dir",
+                    str(state_dir),
+                ],
+                environ={"LASTFM_TEST_API_KEY": "fixture-api-key"},
+                output=output,
+                transport_factory=lambda _: client,
+                clock=lambda: 200,
+            )
+
+            self.assertEqual(result, 0, output.getvalue())
+            (csv_path,) = destination.rglob("*.csv")
+            with csv_path.open(newline="", encoding="utf-8") as stream:
+                (row,) = csv.DictReader(stream)
+            self.assertEqual(json.loads(row["featured_artists"]), ["Guest"])
+            self.assertEqual(
+                CheckpointStore(state_dir).get_last_successful_to("alice"), 200
+            )
 
     def test_successful_two_page_run_reports_all_normalized_rows(self) -> None:
         path = self.write_config(self.valid_config())
